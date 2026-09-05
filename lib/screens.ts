@@ -65,6 +65,8 @@ export type ScreenDoc = {
   prompt: string;
   spec: ScreenSpec;
   messages: ChatTurn[];
+  order: number;
+  durationSec: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -203,6 +205,8 @@ export function normalizeDoc(input: Partial<ScreenDoc> | null | undefined): Scre
     : [];
   const spec = normalizeSpec(input.spec);
   const title = clip(input.title, TITLE_MAX) || spec.title || KIND_LABEL[spec.kind];
+  const duration = Number(input.durationSec);
+  const order = Number(input.order);
   return {
     id,
     title,
@@ -210,6 +214,8 @@ export function normalizeDoc(input: Partial<ScreenDoc> | null | undefined): Scre
     prompt: clipLong(input.prompt, 800),
     spec,
     messages,
+    order: Number.isFinite(order) ? Math.max(0, Math.round(order)) : 999,
+    durationSec: Number.isFinite(duration) ? Math.min(180, Math.max(5, Math.round(duration))) : 15,
     createdAt: clip(input.createdAt, 40) || now,
     updatedAt: clip(input.updatedAt, 40) || now,
   };
@@ -228,6 +234,8 @@ export function createScreen(): ScreenDoc {
     prompt: "",
     spec: emptySpec(),
     messages: [],
+    order: 999,
+    durationSec: 15,
     createdAt: now,
     updatedAt: now,
   };
@@ -260,7 +268,8 @@ export function writeLocalScreens(screens: ScreenDoc[]): void {
 
 export function upsertLocalScreen(doc: ScreenDoc): ScreenDoc[] {
   const screens = readLocalScreens().filter((item) => item.id !== doc.id);
-  screens.unshift(doc);
+  screens.push(doc);
+  screens.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, "he"));
   writeLocalScreens(screens);
   return screens;
 }
@@ -291,6 +300,6 @@ export function mergeScreenLists(local: ScreenDoc[], remote: ScreenDoc[]): Scree
     if (!current || doc.updatedAt >= current.updatedAt) map.set(doc.id, doc);
   }
   return [...map.values()]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, "he"))
     .slice(0, SCREENS_MAX);
 }

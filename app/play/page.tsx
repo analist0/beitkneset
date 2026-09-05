@@ -3,61 +3,78 @@
 import { useEffect, useState } from "react";
 import ScreenCanvas from "@/components/ScreenCanvas";
 import { HOUSE, emptySpec, normalizeDoc, readLocalScreens, type ScreenDoc } from "@/lib/screens";
+import { normalizeSettings, orientationFromPage, readLocalSettings, type HallSettings } from "@/lib/settings";
 
 export default function PlayPage() {
   const [queue, setQueue] = useState<ScreenDoc[]>([]);
   const [index, setIndex] = useState(0);
+  const [settings, setSettings] = useState<HallSettings>(() => readLocalSettings());
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     document.title = "שידור האולם";
     async function load() {
-      const local = readLocalScreens().filter((item) => item.status === "live");
       try {
-        const response = await fetch("/api/screens");
-        if (response.ok) {
-          const data = await response.json() as { screens?: ScreenDoc[] };
+        const [screensRes, settingsRes] = await Promise.all([
+          fetch("/api/screens"),
+          fetch("/api/settings"),
+        ]);
+        if (settingsRes.ok) {
+          const data = await settingsRes.json() as { settings?: HallSettings };
+          setSettings(normalizeSettings(data.settings));
+        }
+        if (screensRes.ok) {
+          const data = await screensRes.json() as { screens?: ScreenDoc[] };
           const remote = (data.screens ?? [])
             .map((row) => normalizeDoc(row))
-            .filter((row): row is ScreenDoc => Boolean(row && row.status === "live"));
-          setQueue(remote.length ? remote : local);
+            .filter((row): row is ScreenDoc => Boolean(row && row.status === "live"))
+            .sort((a, b) => a.order - b.order);
+          setQueue(remote.length ? remote : readLocalScreens().filter((item) => item.status === "live"));
           return;
         }
       } catch {
-        /* use local */
+        /* local */
       }
-      setQueue(local);
+      setQueue(readLocalScreens().filter((item) => item.status === "live"));
     }
     void load();
-    const poll = window.setInterval(() => void load(), 10000);
+    const poll = window.setInterval(() => void load(), 8000);
     return () => window.clearInterval(poll);
   }, []);
 
   useEffect(() => {
     if (queue.length < 2) return;
-    const timer = window.setInterval(() => setIndex((value) => (value + 1) % queue.length), 22000);
-    return () => window.clearInterval(timer);
-  }, [queue.length]);
+    const hold = Math.max(5, queue[index]?.durationSec || settings.defaultDurationSec) * 1000;
+    const fade = Math.max(0, settings.fadeSec) * 1000;
+    const timer = window.setTimeout(() => {
+      setLeaving(true);
+      window.setTimeout(() => {
+        setIndex((value) => (value + 1) % queue.length);
+        setLeaving(false);
+      }, fade || 280);
+    }, hold);
+    return () => window.clearTimeout(timer);
+  }, [queue, index, settings.defaultDurationSec, settings.fadeSec]);
 
   const doc = queue[index];
   if (!doc) {
     return (
-      <main className="screen-shell" dir="rtl">
-        <section className="display-frame">
-          <div className="cinema-backdrop" />
-          <div className="cinema-vignette" />
-          <div className="gold-rail" />
-          <section className="clock-zone">
-            <div className="arch-crown"><i /><span>וַאֲנִי תְפִלָּתִי לְךָ ה׳</span><i /></div>
-            <div className="clock-orbit">
-              <p className="eyebrow">{HOUSE.name}</p>
-              <h1 className="canvas-title">אין מסך משודר</h1>
-              <p className="clock-subtitle">בחרו מסך בסטודיו ולחצו העלה לאולם</p>
-            </div>
-          </section>
-        </section>
+      <main className="tv-board tv-empty" dir="rtl">
+        <p>{settings.name || HOUSE.name}</p>
+        <h1>אין מסך משודר</h1>
       </main>
     );
   }
 
-  return <ScreenCanvas spec={doc.spec ?? emptySpec()} live />;
+  return (
+    <div className={leaving ? "tv-fade-out" : "tv-fade-in"}>
+      <ScreenCanvas
+        spec={doc.spec ?? emptySpec()}
+        live
+        orientation={orientationFromPage(settings)}
+        houseName={settings.name}
+        showBsd={settings.showBsd}
+      />
+    </div>
+  );
 }

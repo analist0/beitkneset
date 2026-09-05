@@ -1,11 +1,12 @@
 import { HOUSE, emptySpec, type ScreenDoc, type ScreenKind, type ScreenSpec } from "./screens";
 
-export const PACK_FLAG = "nertamid.pack.v1";
+export const PACK_FLAG = "nertamid.pack.v2";
 
 export type ScreenTemplate = {
   id: string;
   title: string;
   hint: string;
+  icon: string;
   spec: ScreenSpec;
 };
 
@@ -25,6 +26,7 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
     id: "s_pack_clock",
     title: "שעון וזמני היום",
     hint: "שעון חי, זמנים ותפילה קרובה",
+    icon: "/assets/icons/clock.png",
     spec: spec({
       kind: "clock",
       accent: "gold",
@@ -45,14 +47,15 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
         { label: "מנחה גדולה", value: "13:18", accent: false },
         { label: "שקיעה", value: "19:22", accent: true },
       ],
-      image: "/assets/ark-night.jpg",
-      video: "/assets/ark-night.mp4",
+      image: "/assets/bg/clock.jpg",
+      video: "/assets/bg/clock.mp4",
     }),
   },
   {
     id: "s_pack_prayer",
     title: "התפילה הקרובה",
     hint: "שחרית, מניין והיכל",
+    icon: "/assets/icons/prayer.png",
     spec: spec({
       kind: "prayer",
       kicker: "התפילה הקרובה",
@@ -64,14 +67,15 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       place: "היכל מרכזי • קומה א׳",
       badge: "עוד מעט",
       body: "נא להגיע בזמן. המניין יוצא בזמן.",
-      image: "/assets/ark-night.jpg",
-      video: "/assets/ark-night.mp4",
+      image: "/assets/bg/prayer.jpg",
+      video: "",
     }),
   },
   {
     id: "s_pack_shiur",
     title: "שיעור דף יומי",
     hint: "שעה, מקום ומעביר השיעור",
+    icon: "/assets/icons/shiur.png",
     spec: spec({
       kind: "shiur",
       kicker: "שיעור יומי",
@@ -85,13 +89,14 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       body: "הציבור מוזמן. הכניסה פתוחה לכולם.",
       people: [{ name: "הרב כהן", role: "מעביר השיעור" }],
       showClock: true,
-      image: "/assets/study.jpg",
+      image: "/assets/bg/shiur.jpg",
     }),
   },
   {
     id: "s_pack_shabbat",
     title: "קבלת שבת",
     hint: "נרות, מנחה וערבית",
+    icon: "/assets/icons/shabbat.png",
     spec: spec({
       kind: "shabbat",
       accent: "warm",
@@ -111,7 +116,7 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
         { label: "ערבית", value: "19:20", accent: false },
       ],
       showClock: true,
-      image: "/assets/shabbat-candles.jpg",
+      image: "/assets/bg/shabbat.jpg",
       video: "/assets/shabbat-candles.mp4",
     }),
   },
@@ -119,6 +124,7 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
     id: "s_pack_memorial",
     title: "נר נשמה",
     hint: "היכל הזיכרון, נר חי",
+    icon: "/assets/icons/memorial.png",
     spec: spec({
       kind: "memorial",
       accent: "solemn",
@@ -131,7 +137,7 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       people: [{ name: "ר׳ דוד בן מרים חנה ז״ל", role: "יארצייט היום" }],
       showClock: false,
       footer: "תהא נשמתו צרורה בצרור החיים",
-      image: "/assets/soul-candle.jpg",
+      image: "/assets/bg/memorial.jpg",
       video: "/assets/soul-candle.mp4",
     }),
   },
@@ -139,6 +145,7 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
     id: "s_pack_shema",
     title: "עת קריאת שמע",
     hint: "זריחה וספירה לכוונה",
+    icon: "/assets/icons/shema.png",
     spec: spec({
       kind: "shema",
       kicker: "עת קריאה",
@@ -150,14 +157,15 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       place: HOUSE.name,
       badge: "שמע",
       body: "כוונו את הלב. קוראים יחד, מילה במילה.",
-      image: "/assets/dawn-sanctuary.jpg",
-      video: "/assets/dawn-sanctuary.mp4",
+      image: "/assets/bg/shema.jpg",
+      video: "/assets/bg/shema.mp4",
     }),
   },
   {
     id: "s_pack_mazal",
     title: "מזל טוב",
     hint: "שמחת הקהילה",
+    icon: "/assets/icons/mazal.png",
     spec: spec({
       kind: "mazal-tov",
       accent: "joy",
@@ -171,13 +179,15 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       badge: "הערב",
       body: "מזל טוב למשפחה. הקהילה כולה משתתפת בשמחה.",
       people: [{ name: "יוסף בן דוד", role: "בר מצווה" }],
-      image: "/assets/celebration.jpg",
+      image: "/assets/bg/mazal.jpg",
+      video: "/assets/bg/mazal.mp4",
     }),
   },
   {
     id: "s_pack_notice",
     title: "הודעה לציבור",
     hint: "מודעה ברורה לאולם",
+    icon: "/assets/icons/notice.png",
     spec: spec({
       kind: "announcement",
       accent: "warm",
@@ -190,13 +200,14 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       place: "היכל מרכזי",
       badge: "מחר",
       body: "תחילת אמירת סליחות מחר בשעה 04:30. הציבור מוזמן.",
-      image: "/assets/bimah.jpg",
+      image: "/assets/bg/notice.jpg",
     }),
   },
   {
     id: "s_pack_parasha",
     title: "פרשת השבוע",
     hint: "שם הפרשה ושיעור שבת",
+    icon: "/assets/icons/parasha.png",
     spec: spec({
       kind: "event",
       kicker: "פרשת השבוע",
@@ -208,13 +219,14 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
       place: "בית המדרש",
       badge: "שבת",
       body: "שיעור פרשת השבוע לפני מנחה. הציבור מוזמן.",
-      image: "/assets/bimah.jpg",
+      image: "/assets/bg/parasha.jpg",
     }),
   },
   {
     id: "s_pack_minyan",
     title: "לוח המניינים",
     hint: "שחרית, מנחה וערבית",
+    icon: "/assets/icons/minyan.png",
     spec: spec({
       kind: "clock",
       kicker: "סדר היום",
@@ -232,23 +244,23 @@ export const SCREEN_TEMPLATES: ScreenTemplate[] = [
         { label: "ערבית", value: "19:35", accent: true },
         { label: "שיעור בוקר", value: "08:15", accent: false },
       ],
-      image: "/assets/ark-night.jpg",
-      video: "/assets/ark-night.mp4",
+      image: "/assets/bg/minyan.jpg",
+      video: "",
     }),
   },
 ];
 
 const KIND_MEDIA: Record<ScreenKind, { image: string; video: string }> = {
-  clock: { image: "/assets/ark-night.jpg", video: "/assets/ark-night.mp4" },
-  prayer: { image: "/assets/ark-night.jpg", video: "/assets/ark-night.mp4" },
-  shiur: { image: "/assets/study.jpg", video: "" },
-  announcement: { image: "/assets/bimah.jpg", video: "" },
-  "mazal-tov": { image: "/assets/celebration.jpg", video: "" },
-  memorial: { image: "/assets/soul-candle.jpg", video: "/assets/soul-candle.mp4" },
-  shabbat: { image: "/assets/shabbat-candles.jpg", video: "/assets/shabbat-candles.mp4" },
-  event: { image: "/assets/bimah.jpg", video: "" },
-  shema: { image: "/assets/dawn-sanctuary.jpg", video: "/assets/dawn-sanctuary.mp4" },
-  custom: { image: "/assets/night-window.jpg", video: "" },
+  clock: { image: "/assets/bg/clock.jpg", video: "/assets/bg/clock.mp4" },
+  prayer: { image: "/assets/bg/prayer.jpg", video: "" },
+  shiur: { image: "/assets/bg/shiur.jpg", video: "" },
+  announcement: { image: "/assets/bg/notice.jpg", video: "" },
+  "mazal-tov": { image: "/assets/bg/mazal.jpg", video: "/assets/bg/mazal.mp4" },
+  memorial: { image: "/assets/bg/memorial.jpg", video: "/assets/soul-candle.mp4" },
+  shabbat: { image: "/assets/bg/shabbat.jpg", video: "/assets/shabbat-candles.mp4" },
+  event: { image: "/assets/bg/parasha.jpg", video: "" },
+  shema: { image: "/assets/bg/shema.jpg", video: "/assets/bg/shema.mp4" },
+  custom: { image: "/assets/bg/clock.jpg", video: "/assets/bg/clock.mp4" },
 };
 
 export function mediaForKind(kind: ScreenKind): { image: string; video: string } {
@@ -265,7 +277,20 @@ export function withKindMedia(spec: ScreenSpec, previous?: ScreenSpec | null): S
   };
 }
 
-export function templateToDoc(template: ScreenTemplate, status: ScreenDoc["status"] = "draft"): ScreenDoc {
+const KIND_DURATION: Record<string, number> = {
+  clock: 12,
+  prayer: 10,
+  shiur: 18,
+  shabbat: 16,
+  memorial: 14,
+  shema: 16,
+  "mazal-tov": 12,
+  announcement: 15,
+  event: 14,
+  custom: 15,
+};
+
+export function templateToDoc(template: ScreenTemplate, status: ScreenDoc["status"] = "draft", order = 0): ScreenDoc {
   const now = new Date().toISOString();
   return {
     id: template.id,
@@ -274,6 +299,8 @@ export function templateToDoc(template: ScreenTemplate, status: ScreenDoc["statu
     prompt: template.hint,
     spec: { ...template.spec, items: [...template.spec.items], people: [...template.spec.people] },
     messages: [],
+    order,
+    durationSec: KIND_DURATION[template.spec.kind] ?? 15,
     createdAt: now,
     updatedAt: now,
   };
@@ -281,7 +308,7 @@ export function templateToDoc(template: ScreenTemplate, status: ScreenDoc["statu
 
 export function packScreens(): ScreenDoc[] {
   return SCREEN_TEMPLATES.map((template, index) =>
-    templateToDoc(template, index < 3 ? "live" : "draft"),
+    templateToDoc(template, index < 3 ? "live" : "draft", index),
   );
 }
 
@@ -289,4 +316,16 @@ export function mergeMissingPack(existing: ScreenDoc[]): ScreenDoc[] {
   const have = new Set(existing.map((item) => item.id));
   const missing = packScreens().filter((item) => !have.has(item.id));
   return [...existing, ...missing];
+}
+
+export function refreshPackMedia(existing: ScreenDoc[]): ScreenDoc[] {
+  const map = new Map(SCREEN_TEMPLATES.map((item) => [item.id, item]));
+  return existing.map((doc) => {
+    const template = map.get(doc.id);
+    if (!template) return doc;
+    return {
+      ...doc,
+      spec: { ...doc.spec, image: template.spec.image, video: template.spec.video },
+    };
+  });
 }

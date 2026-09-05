@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import ScreenCanvas from "@/components/ScreenCanvas";
 import { HOUSE, emptySpec, normalizeDoc, readLocalScreens, type ScreenDoc } from "@/lib/screens";
+import { normalizeSettings, orientationFromPage, readLocalSettings, type HallSettings } from "@/lib/settings";
 
 function readScreenId() {
   if (typeof window === "undefined") return "";
@@ -12,6 +13,7 @@ function readScreenId() {
 export default function LiveScreenPage() {
   const [doc, setDoc] = useState<ScreenDoc | null | undefined>(undefined);
   const [id] = useState(readScreenId);
+  const [hall, setHall] = useState<HallSettings>(() => readLocalSettings());
 
   useEffect(() => {
     const currentId = id || readScreenId();
@@ -21,6 +23,11 @@ export default function LiveScreenPage() {
       const local = readLocalScreens().find((item) => item.id === currentId) ?? null;
       if (local) setDoc(local);
       try {
+        const settingsRes = await fetch("/api/settings");
+        if (settingsRes.ok) {
+          const data = await settingsRes.json() as { settings?: HallSettings };
+          setHall(normalizeSettings(data.settings));
+        }
         const response = await fetch(`/api/screens?id=${encodeURIComponent(currentId)}`);
         if (response.ok) {
           const data = await response.json() as { screen?: ScreenDoc };
@@ -43,50 +50,29 @@ export default function LiveScreenPage() {
 
   if (doc === undefined) {
     return (
-      <main className="screen-shell" dir="rtl">
-        <section className="display-frame">
-          <div className="gold-rail" />
-          <div className="clock-zone">
-            <p className="eyebrow">{HOUSE.name}</p>
-            <h1 className="canvas-title">טוען את המסך…</h1>
-          </div>
-        </section>
+      <main className="tv-board tv-empty" dir="rtl">
+        <p>{HOUSE.name}</p>
+        <h1>טוען את המסך</h1>
       </main>
     );
   }
 
   if (!doc) {
     return (
-      <main className="screen-shell" dir="rtl">
-        <section className="display-frame">
-          <div className="cinema-backdrop" aria-hidden="true" />
-          <div className="cinema-vignette" aria-hidden="true" />
-          <div className="gold-rail" />
-          <header className="topbar">
-            <span className="bsd">בס״ד</span>
-            <div className="brand">
-              <span className="brand-mark">✡</span>
-              <div><p>{HOUSE.subtitle}</p><h1>{HOUSE.name}</h1></div>
-            </div>
-            <div className="weather"><span>✦</span><i>מסך</i></div>
-          </header>
-          <section className="clock-zone">
-            <div className="arch-crown"><i /><span>וַאֲנִי תְפִלָּתִי לְךָ ה׳</span><i /></div>
-            <div className="clock-orbit">
-              <p className="eyebrow">המסך אינו זמין</p>
-              <h1 className="canvas-title">אין שידור כרגע</h1>
-              <p className="clock-subtitle">{id ? `מזהה ${id}` : "חזרו לסטודיו כדי לפרסם מסך"}</p>
-            </div>
-          </section>
-          <footer>
-            <a className="live-pill" href="/admin">חזרה לסטודיו</a>
-            <span className="dots"><i className="active" /><i /><i /></span>
-            <span>נא לשמור על קדושת המקום</span>
-          </footer>
-        </section>
+      <main className="tv-board tv-empty" dir="rtl">
+        <p>המסך אינו זמין</p>
+        <h1>אין שידור כרגע</h1>
       </main>
     );
   }
 
-  return <ScreenCanvas spec={doc.spec ?? emptySpec()} live />;
+  return (
+    <ScreenCanvas
+      spec={doc.spec ?? emptySpec()}
+      live
+      orientation={orientationFromPage(hall)}
+      houseName={hall.name}
+      showBsd={hall.showBsd}
+    />
+  );
 }

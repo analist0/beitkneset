@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ScreenCanvas from "@/components/ScreenCanvas";
-import { PACK_FLAG, SCREEN_TEMPLATES, mergeMissingPack, templateToDoc, type ScreenTemplate } from "@/lib/catalog";
+import { PACK_FLAG, SCREEN_TEMPLATES, mergeMissingPack, refreshPackMedia, templateToDoc, type ScreenTemplate } from "@/lib/catalog";
 import { STARTER_CHIPS } from "@/lib/designer";
 import {
   createScreen,
@@ -14,9 +14,19 @@ import {
   removeLocalScreen,
   specIsBlank,
   upsertLocalScreen,
+  writeLocalScreens,
   writeXaiKey,
   type ScreenDoc,
 } from "@/lib/screens";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  readLocalSettings,
+  writeLocalSettings,
+  type HallSettings,
+} from "@/lib/settings";
+
+const DWELL = [8, 10, 12, 15, 20, 30, 45, 60];
 
 function screenHref(id: string) {
   return `/s/${id}`;
@@ -34,7 +44,7 @@ async function fetchScreens(): Promise<ScreenDoc[]> {
   } catch {
     /* local only */
   }
-  let merged = mergeScreenLists(local, remote);
+  let merged = refreshPackMedia(mergeScreenLists(local, remote));
   if (typeof window !== "undefined" && !window.localStorage.getItem(PACK_FLAG)) {
     merged = mergeMissingPack(merged);
     window.localStorage.setItem(PACK_FLAG, "1");
@@ -73,11 +83,13 @@ export default function StudioApp() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<HallSettings>(DEFAULT_SETTINGS);
   const [xaiKey, setXaiKey] = useState(() => (typeof window === "undefined" ? "" : readXaiKey()));
   const [hasKey, setHasKey] = useState(() => (typeof window === "undefined" ? false : Boolean(readXaiKey())));
   const [serverGrok, setServerGrok] = useState(false);
   const [source, setSource] = useState("");
   const [ready, setReady] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
 
@@ -97,11 +109,13 @@ export default function StudioApp() {
     void Promise.all([
       fetchScreens(),
       fetch("/api/design").then((response) => response.ok ? response.json() as Promise<{ grok?: boolean }> : { grok: false }).catch(() => ({ grok: false })),
-    ]).then(([list, status]) => {
+      fetch("/api/settings").then((response) => response.ok ? response.json() as Promise<{ settings?: HallSettings }> : { settings: readLocalSettings() }).catch(() => ({ settings: readLocalSettings() })),
+    ]).then(([list, status, hall]) => {
       const connected = Boolean(status.grok) || Boolean(readXaiKey());
       setServerGrok(Boolean(status.grok));
       setHasKey(connected);
       if (connected) setSource("grok");
+      setSettings(normalizeSettings(hall.settings));
       setScreens(list);
       refreshFromUrl(list);
       setReady(true);
@@ -124,9 +138,38 @@ export default function StudioApp() {
     window.history.replaceState({}, "", url);
   }
 
+  function putList(list: ScreenDoc[]) {
+    const ordered = list.map((item, index) => ({ ...item, order: index }));
+    setScreens(ordered);
+    writeLocalScreens(ordered);
+    void fetch("/api/screens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ screens: ordered }),
+    }).catch(() => undefined);
+  }
+
   function putScreen(next: ScreenDoc) {
-    setScreens((current) => [next, ...current.filter((item) => item.id !== next.id)]);
+    setScreens((current) => {
+      const exists = current.some((item) => item.id === next.id);
+      const list = exists
+        ? current.map((item) => item.id === next.id ? next : item)
+        : [...current, { ...next, order: current.length }];
+      writeLocalScreens(list);
+      return list;
+    });
     void persistScreen(next);
+  }
+
+  function moveScreen(fromId: string, toId: string) {
+    if (fromId === toId) return;
+    const from = screens.findIndex((item) => item.id === fromId);
+    const to = screens.findIndex((item) => item.id === toId);
+    if (from < 0 || to < 0) return;
+    const list = [...screens];
+    const [row] = list.splice(from, 1);
+    list.splice(to, 0, row);
+    putList(list);
   }
 
   async function startNew() {
@@ -140,6 +183,7 @@ export default function StudioApp() {
     const copy = templateToDoc(template, "draft");
     copy.id = newScreenId();
     copy.title = template.title;
+    copy.order = screens.length;
     putScreen(copy);
     openScreen(copy);
   }
@@ -150,6 +194,8 @@ export default function StudioApp() {
       id: newScreenId(),
       title: `${item.title} — עותק`,
       status: "draft",
+      order: screens.length,
+      durationSec: item.durationSec,
       spec: {
         ...item.spec,
         items: [...item.spec.items],
@@ -232,6 +278,10 @@ export default function StudioApp() {
     putScreen({ ...item, status: live ? "live" : "draft", updatedAt: new Date().toISOString() });
   }
 
+  function setDuration(item: ScreenDoc, durationSec: number) {
+    putScreen({ ...item, durationSec, updatedAt: new Date().toISOString() });
+  }
+
   async function publish() {
     if (!active || specIsBlank(active.spec)) return;
     const next: ScreenDoc = { ...active, status: "live", updatedAt: new Date().toISOString() };
@@ -270,7 +320,15 @@ export default function StudioApp() {
     putScreen({ ...active, spec, updatedAt: new Date().toISOString() });
   }
 
-  function saveKey() {
+  function saveSettings(next: HallSettings) {
+    const clean = normalizeSettings(next);
+    setSettings(clean);
+    writeLocalSettings(clean);
+    void fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(clean),
+    }).catch(() => undefined);
     writeXaiKey(xaiKey);
     setHasKey(Boolean(xaiKey.trim()) || serverGrok);
     setSettingsOpen(false);
@@ -293,36 +351,69 @@ export default function StudioApp() {
             <h1>סטודיו המסכים</h1>
           </div>
           <div className="top-actions">
+            <div className="orient-toggle" role="group" aria-label="כיוון המסך">
+              <button type="button" className={settings.orientation === "portrait" ? "on" : ""} onClick={() => saveSettings({ ...settings, orientation: "portrait" })}>לאורך</button>
+              <button type="button" className={settings.orientation === "landscape" ? "on" : ""} onClick={() => saveSettings({ ...settings, orientation: "landscape" })}>לרוחב</button>
+            </div>
             <a className="ghost-btn" href="/play">שידור האולם</a>
-            <button className="ghost-btn" type="button" onClick={() => setSettingsOpen(true)}>הגדרות</button>
+            <button className="ghost-btn" type="button" onClick={() => setSettingsOpen(true)}>כל ההגדרות</button>
           </div>
         </header>
+
+        <div className="stats-row">
+          <article><b>{screens.length}</b><span>מסכים</span></article>
+          <article><b>{liveCount}</b><span>בשידור</span></article>
+          <article><b>{screens.reduce((sum, item) => sum + (item.status === "live" ? item.durationSec : 0), 0)}s</b><span>מחזור אולם</span></article>
+          <article><b>{settings.defaultDurationSec}s</b><span>ברירת מחדל</span></article>
+        </div>
 
         <button className="new-screen" type="button" onClick={() => void startNew()}>
           <span>＋</span>
           <b>מסך חדש</b>
-          <small>{hasKey ? "כתבו מה קורה — Grok יבנה את התצוגה" : "כתבו מה קורה — הבינה תבנה את התצוגה"}</small>
+          <small>גררו לסידור · קבעו זמן המתנה · העלו לאולם</small>
         </button>
 
         <section className="studio-block">
           <div className="block-head">
-            <h2>המסכים שלי</h2>
-            <small>{screens.length} מסכים · {liveCount} באולם</small>
+            <h2>רשימת השידור</h2>
+            <small>גררו לשנות סדר · זמן המתנה לכל מסך</small>
           </div>
           {screens.length === 0 ? (
-            <p className="empty-note">אין מסכים. הוסיפו מהספרייה או פתחו מסך חדש.</p>
+            <p className="empty-note">אין מסכים. גררו מהספרייה או פתחו מסך חדש.</p>
           ) : (
-            <ul className="screen-list crud-list">
+            <ul className="playlist">
               {screens.map((item) => (
-                <li key={item.id}>
+                <li
+                  key={item.id}
+                  className={dragId === item.id ? "dragging" : ""}
+                  draggable
+                  onDragStart={() => setDragId(item.id)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => {
+                    if (dragId) moveScreen(dragId, item.id);
+                    setDragId(null);
+                  }}
+                  onDragEnd={() => setDragId(null)}
+                >
+                  <span className="grip" aria-hidden="true">⋮⋮</span>
                   <button type="button" className="row-main" onClick={() => openScreen(item)}>
                     <i className={item.status === "live" ? "is-live" : ""} />
                     <div>
                       <b>{item.title}</b>
-                      <small>{KIND_LABEL[item.spec.kind]} · {item.status === "live" ? "משודר באולם" : "טיוטה"}</small>
+                      <small>{KIND_LABEL[item.spec.kind]} · {item.status === "live" ? "משודר" : "טיוטה"}</small>
                     </div>
-                    <em>{item.spec.time || "עריכה"}</em>
                   </button>
+                  <label className="dwell">
+                    המתנה
+                    <select
+                      value={item.durationSec}
+                      onChange={(event) => setDuration(item, Number(event.target.value))}
+                    >
+                      {[item.durationSec, ...DWELL].filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => (
+                        <option key={value} value={value}>{value} שנ׳</option>
+                      ))}
+                    </select>
+                  </label>
                   <div className="row-actions">
                     <button type="button" onClick={() => setLive(item, item.status !== "live")}>
                       {item.status === "live" ? "הורד" : "העלה"}
@@ -339,13 +430,18 @@ export default function StudioApp() {
         <section className="studio-block">
           <div className="block-head">
             <h2>ספרייה מקצועית</h2>
-            <small>עשרה מסכים מוכנים</small>
+            <small>גררו או לחצו להוספה</small>
           </div>
           <ul className="library-grid">
             {SCREEN_TEMPLATES.map((item) => (
               <li key={item.id}>
-                <button type="button" onClick={() => addFromLibrary(item)}>
-                  <span className="lib-thumb" style={{ backgroundImage: `url("${item.spec.image}")` }} />
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(event) => event.dataTransfer.setData("template", item.id)}
+                  onClick={() => addFromLibrary(item)}
+                >
+                  <span className="lib-thumb" style={{ backgroundImage: `url("${item.icon}")` }} />
                   <b>{item.title}</b>
                   <small>{item.hint}</small>
                 </button>
@@ -356,12 +452,12 @@ export default function StudioApp() {
 
         {settingsOpen && (
           <SettingsSheet
+            settings={settings}
             xaiKey={xaiKey}
-            hasKey={hasKey}
             serverGrok={serverGrok}
-            onChange={setXaiKey}
+            onKeyChange={setXaiKey}
             onClose={() => setSettingsOpen(false)}
-            onSave={saveKey}
+            onSave={saveSettings}
           />
         )}
       </main>
@@ -393,8 +489,8 @@ export default function StudioApp() {
 
       <section className="preview-pane" aria-label="תצוגה מקדימה">
         <div className="preview-stage">
-          <div className="preview-scale">
-            <ScreenCanvas spec={active.spec} />
+          <div className={`preview-scale is-${settings.orientation}`}>
+            <ScreenCanvas spec={active.spec} orientation={settings.orientation} houseName={settings.name} showBsd={settings.showBsd} />
           </div>
         </div>
         {!specIsBlank(active.spec) && (
@@ -417,6 +513,16 @@ export default function StudioApp() {
           </label>
           <label>תג
             <input value={active.spec.badge} onChange={(event) => updateField("badge", event.target.value)} />
+          </label>
+          <label>זמן המתנה
+            <select
+              value={active.durationSec}
+              onChange={(event) => setDuration(active, Number(event.target.value))}
+            >
+              {[active.durationSec, ...DWELL].filter((value, index, all) => all.indexOf(value) === index).sort((a, b) => a - b).map((value) => (
+                <option key={value} value={value}>{value} שניות על המסך</option>
+              ))}
+            </select>
           </label>
           <label className="span-2">טקסט
             <input value={active.spec.body} onChange={(event) => updateField("body", event.target.value)} />
@@ -468,42 +574,85 @@ export default function StudioApp() {
 }
 
 function SettingsSheet({
+  settings,
   xaiKey,
-  hasKey,
   serverGrok,
-  onChange,
+  onKeyChange,
   onClose,
   onSave,
 }: {
+  settings: HallSettings;
   xaiKey: string;
-  hasKey: boolean;
   serverGrok: boolean;
-  onChange: (value: string) => void;
+  onKeyChange: (value: string) => void;
   onClose: () => void;
-  onSave: () => void;
+  onSave: (settings: HallSettings) => void;
 }) {
+  const [draft, setDraft] = useState(settings);
   return (
     <div className="admin-overlay" role="dialog" aria-labelledby="settings-title">
       <form
         className="memorial-admin settings-sheet"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave();
+          onSave(draft);
         }}
       >
         <header>
           <div>
-            <small>חיבור Grok · xAI</small>
-            <h3 id="settings-title">הגדרות הסטודיו</h3>
+            <small>אולם · שידור · Grok</small>
+            <h3 id="settings-title">כל ההגדרות</h3>
           </div>
           <button type="button" onClick={onClose} aria-label="סגירה">×</button>
         </header>
+        <label>שם בית הכנסת
+          <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+        </label>
+        <label>שורת משנה
+          <input value={draft.subtitle} onChange={(event) => setDraft({ ...draft, subtitle: event.target.value })} />
+        </label>
+        <label>כיוון המסך בטלוויזיה
+          <select
+            value={draft.orientation}
+            onChange={(event) => setDraft({ ...draft, orientation: event.target.value === "landscape" ? "landscape" : "portrait" })}
+          >
+            <option value="portrait">לאורך — 9:16, לוח כניסה וקיוסק</option>
+            <option value="landscape">לרוחב — 16:9, טלוויזיה רחבה</option>
+          </select>
+        </label>
+        <div className="admin-row">
+          <label>זמן המתנה ברירת מחדל
+            <select
+              value={draft.defaultDurationSec}
+              onChange={(event) => setDraft({ ...draft, defaultDurationSec: Number(event.target.value) })}
+            >
+              {DWELL.map((value) => (
+                <option key={value} value={value}>{value} שניות</option>
+              ))}
+            </select>
+          </label>
+          <label>מעבר בין מסכים
+            <select
+              value={draft.fadeSec}
+              onChange={(event) => setDraft({ ...draft, fadeSec: Number(event.target.value) })}
+            >
+              <option value={0}>בלי מעבר</option>
+              <option value={0.5}>חצי שנייה</option>
+              <option value={1}>שנייה</option>
+              <option value={2}>שתי שניות</option>
+            </select>
+          </label>
+        </div>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={draft.showBsd}
+            onChange={(event) => setDraft({ ...draft, showBsd: event.target.checked })}
+          />
+          הצג בס״ד בראש המסך
+        </label>
         <p className="settings-copy">
-          {serverGrok
-            ? "מפתח העבודה מחובר בשרת. Grok יבנה את המסכים — אין צורך להדביק אותו בטלפון."
-            : hasKey
-              ? "יש מפתח במכשיר הזה. המסכים ייבנו עם Grok."
-              : "בלי מפתח הסטודיו עדיין בונה מסכים במצב מקומי."}
+          {serverGrok ? "Grok מחובר בשרת לעיצוב מסכים." : "אפשר להדביק מפתח xAI למכשיר הזה."}
         </p>
         <label>
           מפתח xAI
@@ -512,10 +661,10 @@ function SettingsSheet({
             autoComplete="off"
             value={xaiKey}
             placeholder="xai-..."
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => onKeyChange(event.target.value)}
           />
         </label>
-        <button className="save-memory" type="submit">שמירה</button>
+        <button className="save-memory" type="submit">שמירת הגדרות</button>
       </form>
     </div>
   );

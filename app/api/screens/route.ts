@@ -12,7 +12,7 @@ function store() {
 }
 
 function allScreens(): ScreenDoc[] {
-  return [...store().values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return [...store().values()].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, "he"));
 }
 
 export async function GET(request: Request) {
