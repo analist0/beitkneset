@@ -1,7 +1,27 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import vinext from "vinext";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
 import { sites } from "./build/sites-vite-plugin";
+
+function loadLocalSecrets() {
+  for (const name of [".dev.vars", ".env"]) {
+    try {
+      const text = readFileSync(resolve(process.cwd(), name), "utf8");
+      for (const line of text.split("\n")) {
+        const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+        if (!match) continue;
+        const value = match[2].replace(/^['"]|['"]$/g, "").trim();
+        if (value && !process.env[match[1]]) process.env[match[1]] = value;
+      }
+    } catch {
+      /* missing local secret file is fine */
+    }
+  }
+}
+
+loadLocalSecrets();
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -14,6 +34,9 @@ const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
+  vars: process.env.XAI_API_KEY
+    ? { XAI_API_KEY: process.env.XAI_API_KEY }
+    : {},
   d1_databases: d1
     ? [
         {

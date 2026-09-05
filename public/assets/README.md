@@ -1,14 +1,17 @@
 # Media assets
 
-Large cinematic media files are intentionally not committed to Git.
+Cinematic stills and loops for the ten built-in hall screens.
+No holy names and no readable letters in generated art.
 
-Place production-owned files here using these names:
+| File | Use |
+|---|---|
+| `ark-night.jpg` / `ark-night.mp4` | Clock, prayer, minyan |
+| `soul-candle.jpg` / `soul-candle.mp4` | Memorial / נר נשמה |
+| `shabbat-candles.jpg` / `shabbat-candles.mp4` | Kabbalat Shabbat |
+| `dawn-sanctuary.jpg` / `dawn-sanctuary.mp4` | Shema |
+| `study.jpg` | Shiur |
+| `celebration.jpg` | Mazal tov |
+| `bimah.jpg` | Notice, parasha |
+| `night-window.jpg` | Custom fallback |
 
-- `cinematic-synagogue-bg.png` — portrait background for the main screen.
-- `memorial-candle.mp4` — seamless memorial candle loop.
-- `shema-sunrise-portrait.mp4` — seamless sunrise loop for the Shema screen.
-
-The UI includes color/gradient fallbacks, so development still works without them.
-For production, store versioned media in object storage or a CDN and configure signed upload, optimization, checksums, and offline caching on Android players.
-
-Only use media for which the synagogue has appropriate usage and privacy rights.
+Prompts live in `lib/media-prompts.ts`.
