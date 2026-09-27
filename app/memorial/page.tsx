@@ -4,6 +4,8 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 
 type Memorial = { id: number; name: string; date: string; years: string; dedication: string; photo?: string };
 
+const STORAGE_KEY = "memorial-items";
+
 const initialMemorials: Memorial[] = [
   { id: 1, name: "ר׳ דוד בן מרים חנה ז״ל", date: "ט׳ באלול תשפ״ה", years: "תש״י — תשפ״ה", dedication: "איש חסד, תורה ואהבת הבריות" },
   { id: 2, name: "מרת טובה בת משה ע״ה", date: "א׳ בחשוון תשפ״ד", years: "תשי״ב — תשפ״ד", dedication: "אשת חיל, עטרת ביתה ומשפחתה" },
@@ -19,6 +21,27 @@ export default function MemorialPage() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [photo, setPhoto] = useState<string>();
   const [leaving, setLeaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read from localStorage on mount, kept separate from SSR render to avoid hydration mismatch
+      if (saved) setItems(JSON.parse(saved));
+    } catch {
+      // ignore malformed/unavailable storage, fall back to defaults
+    }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // storage full or unavailable; keep working in-memory
+    }
+  }, [items, loaded]);
 
   useEffect(() => {
     if (items.length < 2 || adminOpen) return;
@@ -40,7 +63,10 @@ export default function MemorialPage() {
 
   function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) setPhoto(URL.createObjectURL(file));
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setPhoto(String(reader.result));
+    reader.readAsDataURL(file);
   }
 
   function addMemorial(event: FormEvent<HTMLFormElement>) {
